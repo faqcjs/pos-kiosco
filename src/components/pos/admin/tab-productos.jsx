@@ -12,7 +12,8 @@ import {
 } from 'lucide-react'
 import { Modal, Select } from '@/components/ui/kit'
 import { money } from '@/lib/format'
-import { buildProductsMap, getSaleLineCosts, getUncostedLines } from '@/lib/sale-cost'
+import { buildProductsMap } from '@/lib/sale-cost'
+import { buildProductRanking, getUncostedBadge } from '@/lib/product-ranking'
 
 export function TabProductos({ sales, products }) {
   // Estado para filtros de Productos
@@ -79,34 +80,7 @@ export function TabProductos({ sales, products }) {
 
   // Ranking de Productos
   const rankedProducts = useMemo(() => {
-    if (!sales) return []
-    const map = new Map()
-
-    const productsMap = buildProductsMap(products)
-
-    sales.forEach((s) => {
-      const lineCosts = getSaleLineCosts(s, productsMap)
-      const uncostedLines = getUncostedLines(s, productsMap)
-
-      s.items?.forEach((item, index) => {
-        const key = item.name
-        const prev = map.get(key) || { name: item.name, qty: 0, revenue: 0, cost: 0, uncosted: false }
-        const itemQty = Number(item.qty) || 1
-        const itemPrice = Number(item.price) || 0
-
-        prev.qty += itemQty
-        prev.revenue += itemPrice * itemQty
-        prev.cost += lineCosts[index] || 0
-        // Monto rápido o producto sin costo cargado: no aporta a la ganancia
-        if (uncostedLines[index]) prev.uncosted = true
-        map.set(key, prev)
-      })
-    })
-
-    let list = Array.from(map.values()).map((p) => ({
-      ...p,
-      profit: p.uncosted ? 0 : p.revenue - p.cost,
-    }))
+    let list = buildProductRanking(sales, buildProductsMap(products))
 
     if (productSearch.trim()) {
       const q = productSearch.toLowerCase()
@@ -118,7 +92,7 @@ export function TabProductos({ sales, products }) {
     } else if (productFilter === 'vendido') {
       list.sort((a, b) => b.qty - a.qty)
     } else if (productFilter === 'ganancia') {
-      list = list.filter((p) => !p.uncosted).sort((a, b) => b.profit - a.profit)
+      list = list.filter((p) => !p.isFullyUncosted).sort((a, b) => b.profit - a.profit)
     }
 
     return list
@@ -257,16 +231,20 @@ export function TabProductos({ sales, products }) {
                     ? prod.qty
                     : Math.max(0, prod.profit)
                 const pct = Math.round((currentVal / maxProductVal) * 100)
+                const uncostedBadge = getUncostedBadge(prod)
 
                 return (
-                  <div key={prod.name} className="space-y-1">
+                  <div key={prod.key} className="space-y-1">
                     <div className="flex items-center justify-between text-xs font-semibold">
                       <span className="truncate max-w-[200px] sm:max-w-xs text-foreground">
                         <span className="text-muted-foreground mr-1.5">{idx + 1}.</span>
                         {prod.name}
-                        {prod.uncosted && (
-                          <span className="ml-1.5 rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                            Sin costo
+                        {uncostedBadge && (
+                          <span
+                            title={uncostedBadge.hint}
+                            className="ml-1.5 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground bg-muted rounded-md"
+                          >
+                            {uncostedBadge.label}
                           </span>
                         )}
                       </span>
